@@ -22,10 +22,20 @@ class OfflinePermit {
     if (header['alg'] != 'EdDSA' || header['typ'] != 'JWT') {
       throw const FormatException('Firma inválida');
     }
-    final key = SimplePublicKey(
-      base64Decode(publicKey),
-      type: KeyPairType.ed25519,
-    );
+    List<int> keyBytes;
+    try {
+      keyBytes = base64Decode(publicKey.trim());
+    } on FormatException {
+      throw StateError(
+        'La clave pública del permiso sin conexión no es válida. Reinstala una versión configurada para este servidor.',
+      );
+    }
+    if (keyBytes.length != 32) {
+      throw StateError(
+        'Falta una clave pública válida para verificar el permiso sin conexión. Reinstala una versión configurada para este servidor.',
+      );
+    }
+    final key = SimplePublicKey(keyBytes, type: KeyPairType.ed25519);
     final valid = await Ed25519().verify(
       utf8.encode('${parts[0]}.${parts[1]}'),
       signature: Signature(

@@ -38,6 +38,25 @@ void main() {
       expect((await verify()).expiresAt, now.add(const Duration(hours: 12)));
     },
   );
+  test(
+    'missing or malformed verification keys give a configuration error',
+    () async {
+      for (final invalidKey in [
+        '',
+        'not base64!',
+        base64Encode(List.filled(31, 0)),
+        base64Encode(List.filled(33, 0)),
+      ]) {
+        publicKey = invalidKey;
+        await expectLater(verify(), throwsStateError);
+      }
+    },
+  );
+  test('a different valid public key cannot authorize the grant', () async {
+    final otherKey = await Ed25519().newKeyPair();
+    publicKey = base64Encode((await otherKey.extractPublicKey()).bytes);
+    await expectLater(verify(), throwsFormatException);
+  });
   test('rejects another account', () async {
     await expectLater(verify(account: '8'), throwsFormatException);
   });

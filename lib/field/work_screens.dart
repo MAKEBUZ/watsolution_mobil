@@ -386,7 +386,8 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
       subsidy = TextEditingController(text: '0'),
       extra = TextEditingController(text: '0');
   final bool invoice = true;
-  late final baseline = widget.session.measurementReference(widget.person);
+  late Future<List<Map<String, dynamic>>> baseline = widget.session
+      .measurementReference(widget.person);
   bool saving = false;
   late final calculationChanges = Listenable.merge([
     measure,
@@ -528,9 +529,30 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
     builder: (context, snapshot) => AnimatedBuilder(
       animation: calculationChanges,
       builder: (context, _) {
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Text(
-            'Se necesita la última medición para calcular el consumo.',
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Text('Consultando la lectura anterior…');
+        }
+        if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                snapshot.hasError
+                    ? 'No se pudo consultar la lectura anterior. Revisa la conexión y el acceso al suscriptor.'
+                    : 'El servidor no devolvió una lectura anterior para este suscriptor.',
+              ),
+              TextButton.icon(
+                onPressed: saving
+                    ? null
+                    : () => setState(() {
+                        baseline = widget.session.measurementReference(
+                          widget.person,
+                        );
+                      }),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Consultar de nuevo'),
+              ),
+            ],
           );
         }
         final previous = snapshot.data!.first['waterMeasure'] as num;

@@ -2,30 +2,30 @@ import Flutter
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+}
+
+// Keep the privacy cover tied to the window's scene lifecycle.
+class SceneDelegate: FlutterSceneDelegate {
   private var privacyCover: UIView?
 
-  override func applicationWillResignActive(_ application: UIApplication) {
-    if let window = window {
+  override func sceneWillResignActive(_ scene: UIScene) {
+    if privacyCover == nil, let window = window {
       let cover = UIView(frame: window.bounds)
       cover.backgroundColor = .systemBackground
       cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       window.addSubview(cover)
       privacyCover = cover
     }
-    super.applicationWillResignActive(application)
+    super.sceneWillResignActive(scene)
   }
 
-  override func applicationDidBecomeActive(_ application: UIApplication) {
+  override func sceneDidBecomeActive(_ scene: UIScene) {
     privacyCover?.removeFromSuperview()
     privacyCover = nil
-    super.applicationDidBecomeActive(application)
-  }
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    super.sceneDidBecomeActive(scene)
   }
 }

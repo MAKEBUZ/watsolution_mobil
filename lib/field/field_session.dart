@@ -128,7 +128,9 @@ class FieldSession extends ChangeNotifier {
     }
     final generation = _generation;
     var prepared = people.firstWhere((p) => p['id'] == person['id']);
-    if (prepared['previousMeterId'] == null && store != null) {
+    if ((prepared['previousMeterId'] == null ||
+            prepared['previousReading'] == null) &&
+        store != null) {
       prepared = await store!.person(person['id'] as int) ?? prepared;
       _requireGeneration(generation);
     }
@@ -146,7 +148,8 @@ class FieldSession extends ChangeNotifier {
         },
       ];
     }
-    if (prepared['referencePrepared'] == true) return [];
+    // A prepared absence can become stale when another device records a reading.
+    // Keep valid offline references, but recheck missing ones against the server.
     final readings = await published.readings(personId: person['id'] as int);
     _requireGeneration(generation);
     if (readings.isNotEmpty) {
@@ -260,6 +263,17 @@ class FieldSession extends ChangeNotifier {
                 billing['subsidy'] != 0 ||
                 billing['surcharges'] != 0)) {
           throw StateError('Usa la tarifa preparada por administración.');
+        }
+        if (person['previousReading'] == null ||
+            person['previousMeterId'] == null) {
+          try {
+            await measurementReference(person);
+          } on DioException {
+            throw StateError(
+              'No se pudo consultar la lectura anterior. Conéctate a internet y vuelve a intentarlo; no se guardó el registro.',
+            );
+          }
+          _requireGeneration(generation);
         }
         final previous = person['previousReading'] as num?;
         for (final key in ['rate', 'fixedCharge', 'subsidy', 'surcharges']) {

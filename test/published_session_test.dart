@@ -92,6 +92,66 @@ void main() {
           (_) async => null,
         );
   });
+  test(
+    'a prepared absence is refreshed from the backend and zero is valid',
+    () async {
+      await ApiConfig.load(origin: 'https://example.invalid');
+      var calls = 0;
+      final session = fixture((options) async {
+        calls++;
+        expect(options.path, endsWith('/api/meters/by-person/7'));
+        return jsonResponse([
+          {
+            'id': 8,
+            'waterMeasure': '0.00',
+            'readingDate': '2026-10-06',
+            'person': {'id': 7},
+          },
+        ]);
+      });
+      final person = <String, dynamic>{
+        'id': 7,
+        'fullName': 'Synthetic',
+        'referencePrepared': true,
+        'previousMeterId': null,
+        'previousReading': null,
+        'previousDate': null,
+      };
+      session.people = [person];
+      expect(
+        (await session.measurementReference(person)).single['waterMeasure'],
+        0,
+      );
+      expect(person['previousMeterId'], 8);
+      await session.measurementReference(person);
+      expect(calls, 1);
+      await session.lock();
+    },
+  );
+  test(
+    'a missing reference never takes a reading belonging to another person',
+    () async {
+      await ApiConfig.load(origin: 'https://example.invalid');
+      final session = fixture(
+        (_) async => jsonResponse([
+          {
+            'id': 8,
+            'waterMeasure': 100,
+            'readingDate': '2026-10-06',
+            'person': {'id': 99},
+          },
+        ]),
+      );
+      final person = <String, dynamic>{'id': 7, 'referencePrepared': true};
+      session.people = [person];
+      await expectLater(
+        session.measurementReference(person),
+        throwsFormatException,
+      );
+      expect(person['previousMeterId'], isNull);
+      await session.lock();
+    },
+  );
   test('connection loss preserves account and prepared people', () async {
     final session = fixture(
       (options) async => throw DioException(

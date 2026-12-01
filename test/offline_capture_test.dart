@@ -63,6 +63,7 @@ void main() {
     'previous reading remains available after recreating session without network',
     () async {
       final store = MemoryStore();
+      store.persistedPerson['referencePrepared'] = true;
       final first = fixture(
         (_) async => jsonResponse([
           {
@@ -98,6 +99,53 @@ void main() {
       expect(recovered.single['waterMeasure'], 100);
       expect(networkCalls, 0);
       await reopened.lock();
+    },
+  );
+  test(
+    'saving refreshes a missing prepared baseline before queuing the invoice',
+    () async {
+      final store = MemoryStore();
+      store.persistedPerson['referencePrepared'] = true;
+      final session = fixture((options) async {
+        if (options.path.endsWith('/api/meters/by-person/7')) {
+          return jsonResponse([
+            {
+              'id': 9,
+              'waterMeasure': 20,
+              'readingDate': '2026-10-06',
+              'person': {'id': 7},
+            },
+          ]);
+        }
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+        );
+      })..store = store;
+      final now = DateTime.now().toUtc();
+      session.credentials!['offlineIssued'] = now.toIso8601String();
+      session.credentials!['offlineUntil'] = now
+          .add(const Duration(hours: 12))
+          .toIso8601String();
+      await session.reload();
+      final result = await session.saveOnlineReading(
+        7,
+        25,
+        '',
+        billing: {
+          'rate': 1000,
+          'fixedCharge': 500,
+          'subsidy': 0,
+          'surcharges': 0,
+        },
+      );
+      expect(result['kind'], 'local');
+      final saved = jsonDecode(store.rows.single['command'] as String);
+      expect(saved['previousMeterId'], 9);
+      expect(saved['previousReading'], 20);
+      expect(store.persistedPerson['previousMeterId'], 9);
+      await session.sync();
+      await session.lock();
     },
   );
   test(
