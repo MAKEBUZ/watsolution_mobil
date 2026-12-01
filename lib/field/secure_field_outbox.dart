@@ -87,6 +87,7 @@ class SecureFieldOutbox {
           'operationId',
           'personId',
           'previousMeterId',
+          'initialReading',
           'waterMeasure',
           'readingDate',
           'observation',

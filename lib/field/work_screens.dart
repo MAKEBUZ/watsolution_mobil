@@ -381,6 +381,7 @@ class OnlineMeasurement extends StatefulWidget {
 class _OnlineMeasurementState extends State<OnlineMeasurement> {
   final measure = TextEditingController(),
       observation = TextEditingController();
+  final initialReference = TextEditingController();
   final rate = TextEditingController(),
       fixed = TextEditingController(),
       subsidy = TextEditingController(text: '0'),
@@ -391,6 +392,7 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
   bool saving = false;
   late final calculationChanges = Listenable.merge([
     measure,
+    initialReference,
     rate,
     fixed,
     subsidy,
@@ -408,7 +410,15 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
 
   @override
   void dispose() {
-    for (final c in [measure, observation, rate, fixed, subsidy, extra]) {
+    for (final c in [
+      measure,
+      initialReference,
+      observation,
+      rate,
+      fixed,
+      subsidy,
+      extra,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -432,6 +442,9 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
         widget.person['id'] as int,
         number(measure),
         observation.text,
+        initialReading: initialReference.text.trim().isEmpty
+            ? null
+            : number(initialReference),
         billing: invoice
             ? {
                 'rate': number(rate),
@@ -521,7 +534,11 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
             : null,
       ),
       enabled:
-          !saving && (!widget.session.secureField || widget.session.isAdmin),
+          !saving &&
+          (!widget.session.secureField ||
+              widget.session.isAdmin ||
+              c == measure ||
+              c == initialReference),
     ),
   );
   Widget calculation() => FutureBuilder<List<Map<String, dynamic>>>(
@@ -532,7 +549,7 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Text('Consultando la lectura anterior…');
         }
-        if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+        if (snapshot.hasError || !snapshot.hasData) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -555,7 +572,17 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
             ],
           );
         }
-        final previous = snapshot.data!.first['waterMeasure'] as num;
+        final savedPrevious = snapshot.data!.isEmpty
+            ? null
+            : snapshot.data!.first['waterMeasure'] as num;
+        final previous =
+            savedPrevious ??
+            double.tryParse(initialReference.text.trim().replaceAll(',', '.'));
+        if (previous == null || !previous.isFinite || previous < 0) {
+          return const Text(
+            'Ingresa la lectura de referencia inicial para calcular la primera factura.',
+          );
+        }
         final current = double.tryParse(
           measure.text.trim().replaceAll(',', '.'),
         );
@@ -766,7 +793,7 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
                       const Text('Consultando última medición…')
                     else if (snapshot.data!.isEmpty)
                       const Text(
-                        'Esta persona no tiene una medición anterior. Se necesita una referencia válida para calcular su factura.',
+                        'Esta persona no tiene una medición anterior. Ingresa una referencia inicial real para calcular la primera factura.',
                       )
                     else ...[
                       Text(
@@ -792,6 +819,13 @@ class _OnlineMeasurementState extends State<OnlineMeasurement> {
             ),
           ),
           const SizedBox(height: 16),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: baseline,
+            builder: (context, snapshot) =>
+                snapshot.hasData && snapshot.data!.isEmpty
+                ? input(initialReference, 'Lectura de referencia inicial (m³)')
+                : const SizedBox.shrink(),
+          ),
           input(measure, 'Nueva medición acumulada (m³)'),
           TextField(
             controller: observation,

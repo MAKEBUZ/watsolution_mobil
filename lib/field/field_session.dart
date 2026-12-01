@@ -226,6 +226,7 @@ class FieldSession extends ChangeNotifier {
     double measure,
     String observation, {
     Map<String, double>? billing,
+    double? initialReading,
   }) async {
     if (billing == null) {
       throw StateError(
@@ -275,7 +276,8 @@ class FieldSession extends ChangeNotifier {
           }
           _requireGeneration(generation);
         }
-        final previous = person['previousReading'] as num?;
+        final savedPrevious = person['previousReading'] as num?;
+        final previous = savedPrevious ?? initialReading;
         for (final key in ['rate', 'fixedCharge', 'subsidy', 'surcharges']) {
           final value = billing[key];
           if (value == null ||
@@ -285,9 +287,24 @@ class FieldSession extends ChangeNotifier {
             throw StateError('Revisa los valores de facturación.');
           }
         }
-        if (previous == null || person['previousMeterId'] == null) {
+        if (previous == null) {
           throw StateError(
-            'Falta una lectura anterior válida para facturar. Prepara los datos con internet y revisa la referencia del medidor.',
+            'Ingresa la lectura de referencia inicial para calcular la primera factura.',
+          );
+        }
+        if (savedPrevious != null && initialReading != null) {
+          throw StateError(
+            'Esta persona ya tiene una lectura anterior. No cambies la referencia.',
+          );
+        }
+        if (initialReading != null &&
+            (!initialReading.isFinite ||
+                initialReading < 0 ||
+                initialReading > 99999999.99 ||
+                (initialReading * 100 - (initialReading * 100).round()).abs() >
+                    0.00001)) {
+          throw StateError(
+            'La lectura de referencia debe tener máximo dos decimales.',
           );
         }
         if (measure < previous) {
@@ -316,6 +333,7 @@ class FieldSession extends ChangeNotifier {
             'tariffId': tariffId,
           'previousMeterId': person['previousMeterId'],
           'previousReading': previous,
+          if (savedPrevious == null) 'initialReading': initialReading,
           'billingSummary': BillingCalculation(
             previous: previous,
             current: measure,
@@ -336,6 +354,11 @@ class FieldSession extends ChangeNotifier {
         busy = false;
         notifyListeners();
       }
+    }
+    if (initialReading != null) {
+      throw StateError(
+        'Prepara la jornada para registrar una referencia inicial y facturar con seguridad.',
+      );
     }
     if (operations.any(
       (o) => o['person_id'] == personId && isPendingOperation(o['status']),
@@ -1498,6 +1521,14 @@ class FieldSession extends ChangeNotifier {
     try {
       await task();
     } catch (e) {
+      if (kDebugMode) {
+        // Log only failure metadata, never credentials, payloads or tokens.
+        debugPrint(
+          e is DioException
+              ? 'Field operation: ${e.type.name}, HTTP ${e.response?.statusCode}, ${e.requestOptions.uri.path}, cause ${e.error.runtimeType}'
+              : 'Field operation: ${e.runtimeType}',
+        );
+      }
       error = e is StateError
           ? e.message.toString()
           : e is FormatException

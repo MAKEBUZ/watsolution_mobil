@@ -50,6 +50,7 @@ void main() {
           expect(path, '/api/mobile/capture-billing');
           expect(data.containsKey('personName'), false);
           expect(data.containsKey('previousReading'), false);
+          expect(data.containsKey('initialReading'), false);
           ids.add(data['operationId']);
           requests++;
           if (requests == 1) {
@@ -99,6 +100,41 @@ void main() {
     );
     await outbox.sync();
     expect(jsonDecode(row['command'] as String), command());
+  });
+  test('initial baseline is sent only with the invoice command', () async {
+    final draft = command()
+      ..['previousMeterId'] = null
+      ..['previousReading'] = 100
+      ..['initialReading'] = 100;
+    final row = <String, Object?>{
+      'id': draft['operationId'],
+      'command': jsonEncode(draft),
+      'status': 'pending',
+    };
+    final outbox = SecureFieldOutbox(
+      load: () async => [row],
+      ensureActive: () {},
+      claim: (_) async => true,
+      update: (_, __, ___) async {},
+      acknowledge: (_, __) async {},
+      request: (_, __, {data}) async {
+        expect(data['previousMeterId'], isNull);
+        expect(data['initialReading'], 100);
+        return Response(
+          requestOptions: RequestOptions(),
+          data: {
+            'operationId': draft['operationId'],
+            'personId': 7,
+            'meterId': 9,
+            'waterMeasure': 110,
+            'readingDate': draft['readingDate'],
+            'invoiceId': 22,
+            'amountDue': 6000,
+          },
+        );
+      },
+    );
+    await outbox.sync();
   });
   test('cancelled claim does not submit a reading', () async {
     final outbox = SecureFieldOutbox(
